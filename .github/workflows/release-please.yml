@@ -6,15 +6,19 @@ on:
       - main
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    # release-please pushes tags and opens release PRs; id-token is for npm
+    # trusted publishing.
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -22,15 +26,12 @@ jobs:
           manifest-file: .release-please-manifest.json
 
       # Publish to npm when release is created
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ steps.release.outputs.release_created }}
+        with:
+          persist-credentials: false
 
-      - name: Configure Git for authenticated access
-        if: ${{ steps.release.outputs.release_created }}
-        run: |
-          git config --global url."https://oauth2:${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
@@ -48,8 +49,16 @@ jobs:
       # Publish to MCP Registry when release is created
       - name: Install MCP Publisher
         if: ${{ steps.release.outputs.release_created }}
+        # Fixed version, checked against the sha256 in the release's
+        # registry_1.8.16_checksums.txt: this job holds id-token and
+        # MCP_PRIVATE_KEY, so it must never run whatever "latest" is today.
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.16
+          MCP_PUBLISHER_SHA256: 6e2f799550cf843c6fd3350498d56cc49be3dc0af1e6237eb0e6435c7a9d5c05
         run: |
-          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+          curl -fsSLo mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
       - name: Authenticate with domain
         if: ${{ steps.release.outputs.release_created }}
         env:
