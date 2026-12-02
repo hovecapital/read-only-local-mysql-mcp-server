@@ -1,0 +1,11 @@
+# Keeps the SHA-pinned actions in .github/workflows current. A new release is
+# proposed only once it is 7 days old (minimum release age: a compromised
+# release is usually pulled within days).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
